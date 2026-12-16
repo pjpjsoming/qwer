@@ -233,6 +233,50 @@ button:disabled {
   overflow-wrap: anywhere;
 }
 .book-actions { margin-top: 10px; }
+.cover-finder { margin-bottom: 14px; }
+.cover-finder .secondary-button { margin-top: 0; }
+.secondary-button {
+  color: var(--accent);
+  background: transparent;
+  border: 1px solid var(--accent);
+}
+.cover-list {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 8px;
+}
+.cover-option {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  width: auto;
+  margin: 0;
+  padding: 6px;
+  text-align: left;
+  font-weight: 400;
+  color: var(--ink);
+  background: var(--bg);
+  border: 2px solid var(--line);
+  border-radius: 6px;
+}
+.cover-option[aria-pressed="true"] { border-color: var(--accent); }
+.cover-option img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  object-fit: cover;
+  border-radius: 3px;
+  background: var(--surface);
+}
+.cover-info {
+  font-size: 0.72rem;
+  line-height: 1.3;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.cover-info strong { display: block; color: var(--ink); font-weight: 700; }
 .pw-row {
   display: flex;
   flex-wrap: wrap;
@@ -343,6 +387,10 @@ button:disabled {
         <input type="text" id="book-author" autocomplete="off">
         <p class="error" id="err-author" role="alert" hidden></p>
       </div>
+      <div class="cover-finder">
+        <button type="button" id="cover-find-button" class="secondary-button" disabled>표지 찾기</button>
+        <div id="cover-results" aria-live="polite"></div>
+      </div>
       <div class="field">
         <label for="book-owner">소유자 이름</label>
         <input type="text" id="book-owner" autocomplete="off">
@@ -380,7 +428,7 @@ button:disabled {
 </div>
 
 <script>
-const GOOGLE_BOOKS_API_KEY = "AIzaSyBCaYsLFFLlBaeTpt42r4vhbOfTgh-6KFo";
+const GOOGLE_BOOKS_API_KEY = "여기에_키_입력";
 
 // ---------- 데이터 ----------
 // 샘플 책 (임의 값). 공유 저장소를 쓸 수 없는 환경에서는 이 데이터로 임시 모드가 시작된다.
@@ -498,12 +546,31 @@ function startLocalMode(keepCurrent) {
   renderBooks();
 }
 
+// 공유 저장소 호출이 실패하면 화면에서만 성공한 것처럼 보이지 않도록 오류를 그대로 전달한다.
+// (임시 모드는 처음부터 저장소에 연결하지 못한 경우에만 쓴다.)
+function storeCall(promise) {
+  var timer;
+  var timeout = new Promise(function (resolve, reject) {
+    timer = setTimeout(function () { reject(new Error("timeout")); }, 10000);
+  });
+  return Promise.race([promise, timeout]).then(function (value) {
+    clearTimeout(timer);
+    return value;
+  }, function (e) {
+    clearTimeout(timer);
+    console.error("저장소 오류:", e);
+    throw e;
+  });
+}
+
+function errorSuffix(e) {
+  var code = e && (e.code || e.message);
+  return code ? " (오류: " + code + ")" : "";
+}
+
 function storeAdd(data) {
   if (!localMode && db) {
-    return db.collection("books").add(data).catch(function () {
-      startLocalMode(true);
-      return storeAdd(data);
-    });
+    return storeCall(db.collection("books").add(data));
   }
   startLocalMode(true);
   localSeq += 1;
@@ -514,11 +581,8 @@ function storeAdd(data) {
 
 function storeGet(id) {
   if (!localMode && db) {
-    return db.collection("books").doc(id).get().then(function (snap) {
+    return storeCall(db.collection("books").doc(id).get()).then(function (snap) {
       return snap.exists ? snap.data() : null;
-    }).catch(function () {
-      startLocalMode(true);
-      return storeGet(id);
     });
   }
   var found = null;
@@ -528,10 +592,7 @@ function storeGet(id) {
 
 function storeUpdate(id, changes) {
   if (!localMode && db) {
-    return db.collection("books").doc(id).update(changes).catch(function () {
-      startLocalMode(true);
-      return storeUpdate(id, changes);
-    });
+    return storeCall(db.collection("books").doc(id).update(changes));
   }
   books = books.map(function (b) {
     return b.id === id ? Object.assign({}, b, changes) : b;
@@ -542,10 +603,7 @@ function storeUpdate(id, changes) {
 
 function storeDelete(id) {
   if (!localMode && db) {
-    return db.collection("books").doc(id).delete().catch(function () {
-      startLocalMode(true);
-      return storeDelete(id);
-    });
+    return storeCall(db.collection("books").doc(id).delete());
   }
   books = books.filter(function (b) { return b.id !== id; });
   renderBooks();
@@ -569,11 +627,7 @@ function fetchCoverUrl(title, author) {
   var timer = setTimeout(function () { controller.abort(); }, 5000);
 
   function search(query) {
-    var url = "https://www.googleapis.com/books/v1/volumes?q=" + query +
-              "&langRestrict=ko&maxResults=5";
-    if (/^[A-Za-z0-9_-]{20,}$/.test(GOOGLE_BOOKS_API_KEY)) {
-      url += "&key=" + encodeURIComponent(GOOGLE_BOOKS_API_KEY);
-    }
+    var url = googleBooksUrl(query, 5);
     return fetch(url, { signal: controller.signal }).then(function (res) {
       if (!res.ok) { throw new Error("http " + res.status); }
       return res.json();
@@ -635,6 +689,176 @@ function buildCover(book) {
     cover.appendChild(buildFallbackCover(book.title));
   }
   return cover;
+}
+
+// ---------- 표지 찾기 (후보 3개 중 선택) ----------
+var coverSearching = false;
+var coverCandidates = [];
+var selectedCoverUrl = "";
+var coverMessage = "";
+var coverMessageIsError = false;
+
+function googleBooksUrl(query, maxResults) {
+  var url = "https://www.googleapis.com/books/v1/volumes?q=" + query +
+            "&langRestrict=ko&maxResults=" + maxResults;
+  if (/^[A-Za-z0-9_-]{20,}$/.test(GOOGLE_BOOKS_API_KEY)) {
+    url += "&key=" + encodeURIComponent(GOOGLE_BOOKS_API_KEY);
+  }
+  return url;
+}
+
+// 서명·저자명(한쪽만 있어도 됨)으로 검색해 표지가 있는 후보를 최대 3개 돌려준다.
+function searchCoverCandidates(title, author) {
+  var parts = [];
+  if (title) { parts.push("intitle:" + encodeURIComponent(title)); }
+  if (author) { parts.push("inauthor:" + encodeURIComponent(author)); }
+
+  var controller = new AbortController();
+  var timer = setTimeout(function () { controller.abort(); }, 8000);
+  return fetch(googleBooksUrl(parts.join("+"), 10), { signal: controller.signal })
+    .then(function (res) {
+      if (!res.ok) { throw new Error("http " + res.status); }
+      return res.json();
+    })
+    .then(function (data) {
+      clearTimeout(timer);
+      var seen = {};
+      var found = [];
+      ((data && data.items) || []).forEach(function (item) {
+        if (found.length >= 3) { return; }
+        var info = item.volumeInfo || {};
+        var links = info.imageLinks || {};
+        var raw = links.thumbnail || links.smallThumbnail;
+        if (!raw) { return; }
+        var url = raw.replace(/^http:\/\//i, "https://");
+        if (seen[url]) { return; }
+        seen[url] = true;
+        found.push({
+          url: url,
+          title: info.title || "",
+          authors: (info.authors || []).join(", "),
+          year: (info.publishedDate || "").slice(0, 4)
+        });
+      });
+      return found;
+    })
+    .catch(function (e) {
+      clearTimeout(timer);
+      throw e;
+    });
+}
+
+function updateCoverFinderState() {
+  var hasInput = document.getElementById("book-title").value.trim() !== "" ||
+                 document.getElementById("book-author").value.trim() !== "";
+  var button = document.getElementById("cover-find-button");
+  button.disabled = coverSearching || !hasInput;
+  button.textContent = coverSearching ? "검색 중..." : "표지 찾기";
+}
+
+function renderCoverCandidates() {
+  var box = document.getElementById("cover-results");
+  box.textContent = "";
+
+  if (coverMessage) {
+    var message = document.createElement("p");
+    message.className = coverMessageIsError ? "error" : "notice";
+    if (coverMessageIsError) { message.setAttribute("role", "alert"); }
+    message.textContent = coverMessage;
+    box.appendChild(message);
+  }
+  if (coverCandidates.length === 0) { return; }
+
+  var list = document.createElement("div");
+  list.className = "cover-list";
+  coverCandidates.forEach(function (candidate) {
+    var option = document.createElement("button");
+    option.type = "button";
+    option.className = "cover-option";
+    option.setAttribute("aria-pressed", selectedCoverUrl === candidate.url ? "true" : "false");
+
+    var img = document.createElement("img");
+    img.alt = (candidate.title || "표지 후보") + " 표지 후보";
+    img.addEventListener("error", function () {
+      // 이미지가 열리지 않는 후보는 숨긴다.
+      coverCandidates = coverCandidates.filter(function (c) { return c.url !== candidate.url; });
+      if (selectedCoverUrl === candidate.url) { selectedCoverUrl = ""; }
+      if (coverCandidates.length === 0) {
+        coverMessage = "표지 이미지를 찾지 못했습니다. 다른 검색어로 시도해 보세요.";
+        coverMessageIsError = false;
+      }
+      renderCoverCandidates();
+    });
+    img.src = candidate.url;
+
+    var info = document.createElement("span");
+    info.className = "cover-info";
+    var name = document.createElement("strong");
+    name.textContent = candidate.title || "제목 정보 없음";
+    info.appendChild(name);
+    var detail = [candidate.authors, candidate.year].filter(Boolean).join(" · ");
+    if (detail) { info.appendChild(document.createTextNode(detail)); }
+
+    option.appendChild(img);
+    option.appendChild(info);
+    option.addEventListener("click", function () {
+      selectedCoverUrl = (selectedCoverUrl === candidate.url) ? "" : candidate.url;
+      renderCoverCandidates();
+    });
+    list.appendChild(option);
+  });
+  box.appendChild(list);
+
+  var hint = document.createElement("p");
+  hint.className = "hint";
+  hint.textContent = selectedCoverUrl
+    ? "선택한 표지가 책 등록 시 적용됩니다."
+    : "표지를 선택하지 않으면 등록할 때 자동으로 찾습니다.";
+  box.appendChild(hint);
+}
+
+function findCovers() {
+  if (coverSearching) { return; }
+  var title = document.getElementById("book-title").value.trim();
+  var author = document.getElementById("book-author").value.trim();
+  if (!title && !author) {
+    coverMessage = "서명이나 저자명을 입력해 주세요.";
+    coverMessageIsError = false;
+    renderCoverCandidates();
+    return;
+  }
+
+  coverSearching = true;
+  coverCandidates = [];
+  selectedCoverUrl = "";
+  coverMessage = "";
+  updateCoverFinderState();
+  renderCoverCandidates();
+
+  searchCoverCandidates(title, author).then(function (list) {
+    coverCandidates = list;
+    coverMessage = list.length === 0
+      ? "표지 이미지를 찾지 못했습니다. 다른 검색어로 시도해 보세요."
+      : "";
+    coverMessageIsError = false;
+  }).catch(function () {
+    coverCandidates = [];
+    coverMessage = "표지를 불러오지 못했습니다. 인터넷 연결을 확인하고 잠시 후 다시 시도해 주세요.";
+    coverMessageIsError = true;
+  }).then(function () {
+    coverSearching = false;
+    updateCoverFinderState();
+    renderCoverCandidates();
+  });
+}
+
+function resetCoverFinder() {
+  coverCandidates = [];
+  selectedCoverUrl = "";
+  coverMessage = "";
+  coverMessageIsError = false;
+  renderCoverCandidates();
+  updateCoverFinderState();
 }
 
 function renderBooks() {
@@ -977,7 +1201,7 @@ function performRequest(book, name, salt, hash) {
   }).catch(function (e) {
     requestError = (e && e.message === "taken")
       ? "이미 다른 사람이 신청한 책입니다."
-      : "신청하지 못했습니다. 잠시 후 다시 시도해 주세요.";
+      : "신청하지 못했습니다. 잠시 후 다시 시도해 주세요." + errorSuffix(e);
   }).then(function () {
     requesting = false;
     renderBooks();
@@ -1027,7 +1251,7 @@ function submitReturn(book) {
     returnErrorId = book.id;
     returnError = code === "not-requested"
       ? "이미 반납 처리된 책입니다."
-      : "반납 처리하지 못했습니다. 잠시 후 다시 시도해 주세요.";
+      : "반납 처리하지 못했습니다. 잠시 후 다시 시도해 주세요." + errorSuffix(e);
   }).then(function () {
     returning = false;
     renderBooks();
@@ -1055,7 +1279,7 @@ function performReturn(book) {
     returnErrorId = book.id;
     returnError = (e && e.message === "not-requested")
       ? "이미 반납 처리된 책입니다."
-      : "반납 처리하지 못했습니다. 잠시 후 다시 시도해 주세요.";
+      : "반납 처리하지 못했습니다. 잠시 후 다시 시도해 주세요." + errorSuffix(e);
   }).then(function () {
     returning = false;
     renderBooks();
@@ -1093,7 +1317,7 @@ function submitDelete(book) {
     deleteErrorId = book.id;
     deleteError = code === "nopw" ? "비밀번호가 설정되지 않은 책이라 삭제할 수 없습니다."
       : code === "gone" ? "이미 삭제된 책입니다."
-      : "삭제하지 못했습니다. 잠시 후 다시 시도해 주세요.";
+      : "삭제하지 못했습니다. 잠시 후 다시 시도해 주세요." + errorSuffix(e);
   }).then(function () {
     deleting = false;
     renderBooks();
@@ -1115,7 +1339,7 @@ function performDelete(book) {
     deleteErrorId = book.id;
     deleteError = (e && e.message === "gone")
       ? "이미 삭제된 책입니다."
-      : "삭제하지 못했습니다. 잠시 후 다시 시도해 주세요.";
+      : "삭제하지 못했습니다. 잠시 후 다시 시도해 주세요." + errorSuffix(e);
   }).then(function () {
     deleting = false;
     renderBooks();
@@ -1157,7 +1381,8 @@ function registerBook() {
   var registerButton = document.getElementById("register-button");
   registerButton.disabled = true;
   var salt = Math.random().toString(36).slice(2, 10);
-  fetchCoverUrl(title, author).then(function (coverUrl) {
+  var coverStep = selectedCoverUrl ? Promise.resolve(selectedCoverUrl) : fetchCoverUrl(title, author);
+  coverStep.then(function (coverUrl) {
     var data = {
       title: title,
       author: author,
@@ -1174,9 +1399,10 @@ function registerBook() {
     authorInput.value = "";
     ownerInput.value = "";
     passwordInput.value = "";
+    resetCoverFinder();
     showAlert("등록이 완료되었습니다.");
-  }).catch(function () {
-    setError("err-form", "등록하지 못했습니다. 잠시 후 다시 시도해 주세요.");
+  }).catch(function (e) {
+    setError("err-form", "등록하지 못했습니다. 잠시 후 다시 시도해 주세요." + errorSuffix(e));
   }).then(function () {
     registerButton.disabled = false;
   });
@@ -1272,6 +1498,10 @@ function connectDb() {
 }
 
 document.getElementById("register-button").addEventListener("click", registerBook);
+document.getElementById("cover-find-button").addEventListener("click", findCovers);
+document.getElementById("book-title").addEventListener("input", updateCoverFinderState);
+document.getElementById("book-author").addEventListener("input", updateCoverFinderState);
+updateCoverFinderState();
 document.getElementById("search-input").addEventListener("input", function () {
   renderBooks();
 });

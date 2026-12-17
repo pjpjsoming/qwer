@@ -461,11 +461,11 @@ const GOOGLE_BOOKS_API_KEY = "AIzaSyA_noXZpHsOg8lufC-Kf3soI37ec4Nvww8";
 // ---------- 데이터 ----------
 // 샘플 책 (임의 값). 공유 저장소를 쓸 수 없는 환경에서는 이 데이터로 임시 모드가 시작된다.
 var SAMPLE_BOOKS = [
-  { id: "sample1", title: "느린 오후의 독서", author: "김하늘", owner: "이서연", status: "교환 가능", createdAt: 3,
+  { id: "sample1", title: "느린 오후의 독서", author: "김하늘", owner: "이서연", status: "대여 가능", createdAt: 3,
     pwSalt: "smp1a", pwHash: "89a8fec42af27da384a54b9479db0d065e1a41cb05907a1cbeff90601cc71b6d" },
-  { id: "sample2", title: "도서관의 밤", author: "박민재", owner: "최지우", status: "교환 가능", createdAt: 2,
+  { id: "sample2", title: "도서관의 밤", author: "박민재", owner: "최지우", status: "대여 가능", createdAt: 2,
     pwSalt: "smp2b", pwHash: "0fe84c984ff876a7c1b173457f46cc6471dde8bdf16a8aff547391b6fa1ca5b8" },
-  { id: "sample3", title: "작은 책방 이야기", author: "정유나", owner: "한도윤", status: "교환 가능", createdAt: 1,
+  { id: "sample3", title: "작은 책방 이야기", author: "정유나", owner: "한도윤", status: "대여 가능", createdAt: 1,
     pwSalt: "smp3c", pwHash: "d6a7e282d4bce0cfd309c144e8fba117e6e32748ff7909bc0dd5fa8d58cd08a8" }
 ];
 
@@ -1124,7 +1124,7 @@ function buildActions(book) {
     box.appendChild(returnForm);
   }
 
-  if (book.status !== "교환 가능") {
+  if (book.status !== "대여 가능") {
     button.disabled = true;
     var note = document.createElement("p");
     note.className = "book-meta";
@@ -1253,7 +1253,7 @@ function performRequest(book, name, salt, hash) {
   requestError = "";
   requestPwError = "";
   storeGet(book.id).then(function (current) {
-    if (!current || current.status !== "교환 가능") {
+    if (!current || current.status !== "대여 가능") {
       throw new Error("taken");
     }
     return storeUpdate(book.id, {
@@ -1285,7 +1285,7 @@ function confirmReturn(book) {
   askConfirm(
     "‘" + book.title + "’의 반납을 완료 처리합니다. " +
       (book.requester ? "신청자 이름(" + book.requester + ")이 삭제되고 " : "") +
-      "‘교환 가능’ 상태로 돌아갑니다. 진행할까요?",
+      "‘대여 가능’ 상태로 돌아갑니다. 진행할까요?",
     function () { performReturn(book); }
   );
 }
@@ -1335,7 +1335,7 @@ function performReturn(book) {
       throw new Error("not-requested");
     }
     return storeUpdate(book.id, {
-      status: "교환 가능",
+      status: "대여 가능",
       requester: "",
       requesterPwSalt: "",
       requesterPwHash: ""
@@ -1456,7 +1456,7 @@ function registerBook() {
       title: title,
       author: author,
       owner: owner,
-      status: "교환 가능",
+      status: "대여 가능",
       createdAt: Date.now(),
       pwSalt: salt,
       pwHash: sha256Hex(salt + ":" + password)

@@ -685,9 +685,10 @@ function googleBooksUrl(query, maxResults, restrictLang) {
   var url = "https://www.googleapis.com/books/v1/volumes?q=" + query +
             "&maxResults=" + maxResults;
   if (restrictLang) { url += "&langRestrict=ko"; }
-  if (/^[A-Za-z0-9_-]{20,}$/.test(GOOGLE_BOOKS_API_KEY)) {
-    url += "&key=" + encodeURIComponent(GOOGLE_BOOKS_API_KEY);
-  }
+var apiKey = String(GOOGLE_BOOKS_API_KEY).trim();
+if (apiKey) {
+  url += "&key=" + encodeURIComponent(apiKey);
+}
   return url;
 }
 

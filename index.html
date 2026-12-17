@@ -431,7 +431,7 @@ button:disabled {
 
 <script>
 // ▼ Google Books API 키는 여기 한 줄에만 입력하세요. (코드의 다른 곳에는 키를 쓰지 않습니다.)
-const GOOGLE_BOOKS_API_KEY = "AIzaSyA_noXZpHsOg8lufC-Kf3soI37ec4Nvww8";
+const GOOGLE_BOOKS_API_KEY = "여기에_API_키_입력";
 
 // ---------- 데이터 ----------
 // 샘플 책 (임의 값). 공유 저장소를 쓸 수 없는 환경에서는 이 데이터로 임시 모드가 시작된다.
@@ -568,7 +568,10 @@ function storeCall(promise) {
 
 function errorSuffix(e) {
   var code = e && (e.code || e.message);
-  return code ? " (오류: " + code + ")" : "";
+  var hint = code === "permission-denied"
+    ? " Firebase 콘솔의 Firestore 보안 규칙에서 수정(update)·삭제(delete) 권한을 확인해 주세요."
+    : "";
+  return code ? " (오류: " + code + ")" + hint : "";
 }
 
 function storeAdd(data) {
@@ -673,7 +676,7 @@ var coverUseDefault = false;
 var DEFAULT_COVER_MESSAGE = "등록된 표지 이미지가 없어 기본 표지를 사용합니다";
 
 
-// ---------- Google Books 검색 (표지 찾기·자동 표지 공용) ----------
+// ---------- Google Books 검색 (표지 찾기) ----------
 function apiError(status, reason) {
   var e = new Error("api");
   e.status = status;
@@ -689,6 +692,7 @@ var apiKey = String(GOOGLE_BOOKS_API_KEY).trim();
 if (apiKey) {
   url += "&key=" + encodeURIComponent(apiKey);
 }
+
   return url;
 }
 
@@ -745,19 +749,6 @@ function lookupCovers(title, author, limit, maxResults, signal) {
       return pickCovers(items2, limit);
     });
   });
-}
-
-// 책 등록 때 쓰는 자동 표지 찾기: 실패해도 조용히 빈 값을 돌려주고, 등록은 그대로 진행된다.
-function fetchCoverUrl(title, author) {
-  var controller = new AbortController();
-  var timer = setTimeout(function () { controller.abort(); }, 5000);
-  return lookupCovers(title, author, 1, 5, controller.signal)
-    .then(function (found) { return found.length > 0 ? found[0].url : ""; })
-    .catch(function () { return ""; })
-    .then(function (url) {
-      clearTimeout(timer);
-      return url;
-    });
 }
 
 // '표지 찾기' 버튼용: 후보를 최대 3개 돌려준다. 통신 오류는 그대로 던진다.
@@ -860,7 +851,7 @@ function renderCoverCandidates() {
   hint.className = "hint";
   hint.textContent = selectedCoverUrl
     ? "선택한 표지가 책 등록 시 적용됩니다."
-    : "표지를 선택하지 않으면 등록할 때 자동으로 찾습니다.";
+    : "표지가 없다면 선택하지 마세요, 원하는 출판사의 표지가 나오지 않는다면 서명에 출판사를 함께 기재해 주세요.";
   box.appendChild(hint);
 }
 
@@ -1433,7 +1424,8 @@ function registerBook() {
   var registerButton = document.getElementById("register-button");
   registerButton.disabled = true;
   var salt = Math.random().toString(36).slice(2, 10);
-  var coverStep = selectedCoverUrl ? Promise.resolve(selectedCoverUrl) : fetchCoverUrl(title, author);
+  // 표지를 직접 고르지 않으면 coverUrl 없이 등록하고, 목록에서는 색 바탕에 서명을 쓴 대체 표지가 표시된다.
+  var coverStep = Promise.resolve(selectedCoverUrl);
   coverStep.then(function (coverUrl) {
     var data = {
       title: title,

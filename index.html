@@ -194,12 +194,8 @@ button:disabled {
   pointer-events: none;
   z-index: 1;
 }
-.book.is-requested .book-cover { position: relative; z-index: 0; }
-.book.is-requested .book-body { position: relative; z-index: 2; }
-.book.is-requested .book-title { color: #ffffff; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6); }
-.book.is-requested .book-meta { color: #f0f0f0; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6); }
-.book.is-requested .book-status { color: #ffffff; border-color: #ffffff; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6); }
-.book.is-requested .book-actions > .hint { color: #f0f0f0; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6); }
+.book.is-requested .book-actions button,
+.book.is-requested .book-actions .request-form { position: relative; z-index: 2; }
 .book.is-requested .return-button,
 .book.is-requested .delete-button { background: var(--bg); }
 .book.is-requested .request-form {
@@ -208,7 +204,6 @@ button:disabled {
   background: var(--bg);
   border: 1px solid var(--line);
   border-radius: 6px;
-  text-shadow: none;
 }
 .book.is-requested .request-form .hint { color: var(--muted); text-shadow: none; }
 .book-cover img {

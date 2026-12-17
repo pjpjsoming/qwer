@@ -170,6 +170,7 @@ button:disabled {
   border-left: 4px solid var(--accent);
   border-radius: 4px 8px 8px 4px;
   background: var(--bg);
+  position: relative;
 }
 .book-body { flex: 1; min-width: 0; }
 .book-cover {
@@ -181,6 +182,35 @@ button:disabled {
   border-radius: 4px;
   background: var(--surface);
 }
+.book.is-requested::before {
+  content: "";
+  position: absolute;
+  top: -1px;
+  right: -1px;
+  bottom: -1px;
+  left: -4px;
+  background: rgba(0, 0, 0, 0.5);
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: 1;
+}
+.book.is-requested .book-cover { position: relative; z-index: 0; }
+.book.is-requested .book-body { position: relative; z-index: 2; }
+.book.is-requested .book-title { color: #ffffff; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6); }
+.book.is-requested .book-meta { color: #f0f0f0; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6); }
+.book.is-requested .book-status { color: #ffffff; border-color: #ffffff; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6); }
+.book.is-requested .book-actions > .hint { color: #f0f0f0; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6); }
+.book.is-requested .return-button,
+.book.is-requested .delete-button { background: var(--bg); }
+.book.is-requested .request-form {
+  padding: 8px 10px;
+  color: var(--ink);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  text-shadow: none;
+}
+.book.is-requested .request-form .hint { color: var(--muted); text-shadow: none; }
 .book-cover img {
   display: block;
   width: 100%;
@@ -915,7 +945,7 @@ function renderBooks() {
   var visible = getVisibleBooks();
   visible.forEach(function (book) {
     var item = document.createElement("li");
-    item.className = "book";
+    item.className = "book" + (book.status === "신청 중" ? " is-requested" : "");
 
     var title = document.createElement("p");
     title.className = "book-title";

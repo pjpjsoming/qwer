@@ -173,15 +173,7 @@ button:disabled {
   position: relative;
 }
 .book-body { flex: 1; min-width: 0; }
-.book-cover {
-  flex: 0 0 84px;
-  width: 84px;
-  aspect-ratio: 3 / 4;
-  overflow: hidden;
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  background: var(--surface);
-}
+/* 신청 중인 책: 카드 전체(표지·배경 포함)를 덮는 어두운 반투명 레이어 */
 .book.is-requested::before {
   content: "";
   position: absolute;
@@ -194,6 +186,7 @@ button:disabled {
   pointer-events: none;
   z-index: 1;
 }
+/* 서명·저자·소유자·신청자 글자는 오버레이 아래(함께 어둡게), 버튼과 폼만 오버레이 위로 */
 .book.is-requested .book-actions button,
 .book.is-requested .book-actions .request-form { position: relative; z-index: 2; }
 .book.is-requested .return-button,
@@ -205,7 +198,15 @@ button:disabled {
   border: 1px solid var(--line);
   border-radius: 6px;
 }
-.book.is-requested .request-form .hint { color: var(--muted); text-shadow: none; }
+.book-cover {
+  flex: 0 0 84px;
+  width: 84px;
+  aspect-ratio: 3 / 4;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--surface);
+}
 .book-cover img {
   display: block;
   width: 100%;
@@ -461,11 +462,11 @@ const GOOGLE_BOOKS_API_KEY = "AIzaSyA_noXZpHsOg8lufC-Kf3soI37ec4Nvww8";
 // ---------- 데이터 ----------
 // 샘플 책 (임의 값). 공유 저장소를 쓸 수 없는 환경에서는 이 데이터로 임시 모드가 시작된다.
 var SAMPLE_BOOKS = [
-  { id: "sample1", title: "느린 오후의 독서", author: "김하늘", owner: "이서연", status: "대여 가능", createdAt: 3,
+  { id: "sample1", title: "느린 오후의 독서", author: "김하늘", owner: "이서연", status: "교환 가능", createdAt: 3,
     pwSalt: "smp1a", pwHash: "89a8fec42af27da384a54b9479db0d065e1a41cb05907a1cbeff90601cc71b6d" },
-  { id: "sample2", title: "도서관의 밤", author: "박민재", owner: "최지우", status: "대여 가능", createdAt: 2,
+  { id: "sample2", title: "도서관의 밤", author: "박민재", owner: "최지우", status: "교환 가능", createdAt: 2,
     pwSalt: "smp2b", pwHash: "0fe84c984ff876a7c1b173457f46cc6471dde8bdf16a8aff547391b6fa1ca5b8" },
-  { id: "sample3", title: "작은 책방 이야기", author: "정유나", owner: "한도윤", status: "대여 가능", createdAt: 1,
+  { id: "sample3", title: "작은 책방 이야기", author: "정유나", owner: "한도윤", status: "교환 가능", createdAt: 1,
     pwSalt: "smp3c", pwHash: "d6a7e282d4bce0cfd309c144e8fba117e6e32748ff7909bc0dd5fa8d58cd08a8" }
 ];
 
@@ -482,6 +483,9 @@ var draftName = "";
 var requestError = "";
 var requestPwError = "";
 var draftRequestPw = "";
+var requestContactError = "";
+var draftContact = "";
+var CONTACT_MAX = 200;
 var returnFormId = null;
 var returnDraft = "";
 var requesting = false;
@@ -717,7 +721,6 @@ var apiKey = String(GOOGLE_BOOKS_API_KEY).trim();
 if (apiKey) {
   url += "&key=" + encodeURIComponent(apiKey);
 }
-
   return url;
 }
 
@@ -968,6 +971,27 @@ function renderBooks() {
       requester.textContent = "신청자 " + book.requester;
       body.appendChild(requester);
     }
+    if (book.status === "신청 중" && book.requesterContact) {
+      var contactLine = document.createElement("p");
+      contactLine.className = "book-meta";
+      contactLine.appendChild(document.createTextNode("연락 수단 "));
+      var contactValue = String(book.requesterContact);
+      var isLink = false;
+      if (/^https?:\/\//i.test(contactValue)) {
+        try { new URL(contactValue); isLink = true; } catch (err) { isLink = false; }
+      }
+      if (isLink) {
+        var anchor = document.createElement("a");
+        anchor.href = contactValue;
+        anchor.target = "_blank";
+        anchor.rel = "noopener noreferrer";
+        anchor.textContent = contactValue;
+        contactLine.appendChild(anchor);
+      } else {
+        contactLine.appendChild(document.createTextNode(contactValue));
+      }
+      body.appendChild(contactLine);
+    }
     body.appendChild(buildActions(book));
     item.appendChild(buildCover(book));
     item.appendChild(body);
@@ -1124,7 +1148,7 @@ function buildActions(book) {
     box.appendChild(returnForm);
   }
 
-  if (book.status !== "대여 가능") {
+  if (book.status !== "교환 가능") {
     button.disabled = true;
     var note = document.createElement("p");
     note.className = "book-meta";
@@ -1139,6 +1163,8 @@ function buildActions(book) {
     requestError = "";
     requestPwError = "";
     draftRequestPw = "";
+    requestContactError = "";
+    draftContact = "";
     deleteFormId = null;
     deleteDraft = "";
     returnFormId = null;
@@ -1180,6 +1206,34 @@ function buildActions(book) {
       form.appendChild(error);
     }
 
+    var contactLabel = document.createElement("label");
+    contactLabel.setAttribute("for", "request-contact");
+    contactLabel.textContent = "연락 수단";
+
+    var contactInput = document.createElement("input");
+    contactInput.type = "text";
+    contactInput.id = "request-contact";
+    contactInput.className = "request-input";
+    contactInput.autocomplete = "off";
+    contactInput.maxLength = CONTACT_MAX;
+    contactInput.value = draftContact;
+    contactInput.addEventListener("input", function () { draftContact = contactInput.value; });
+
+    var contactHint = document.createElement("p");
+    contactHint.className = "hint";
+    contactHint.textContent = "카카오톡 오픈채팅방을 생성해 링크를 붙여넣거나, SNS ID를 적어 주세요. 책을 등록한 사람이 연락할 거예요. 단, 과도한 개인정보는 적지 마세요.";
+
+    form.appendChild(contactLabel);
+    form.appendChild(contactInput);
+    form.appendChild(contactHint);
+    if (requestContactError) {
+      var contactError = document.createElement("p");
+      contactError.className = "error";
+      contactError.setAttribute("role", "alert");
+      contactError.textContent = requestContactError;
+      form.appendChild(contactError);
+    }
+
     var pwLabel = document.createElement("label");
     pwLabel.setAttribute("for", "request-password");
     pwLabel.textContent = "반납용 비밀번호";
@@ -1219,16 +1273,25 @@ function buildActions(book) {
 function submitRequest(book) {
   var name = draftName.trim();
   var password = draftRequestPw;
+  var contact = draftContact.trim();
   if (requesting) { return; }
 
   var valid = true;
   requestError = "";
   requestPwError = "";
+  requestContactError = "";
   if (!name) {
     requestError = "신청자 이름을 입력해 주세요.";
     valid = false;
   } else if (normalize(name) === normalize(book.owner)) {
     requestError = "본인이 등록한 책에는 대여 신청을 할 수 없습니다.";
+    valid = false;
+  }
+  if (!contact) {
+    requestContactError = "연락 수단을 입력해 주세요.";
+    valid = false;
+  } else if (contact.length > CONTACT_MAX) {
+    requestContactError = "연락 수단은 " + CONTACT_MAX + "자 이하로 입력해 주세요.";
     valid = false;
   }
   if (!password) {
@@ -1244,21 +1307,23 @@ function submitRequest(book) {
   var hash = sha256Hex(salt + ":" + password);
   askConfirm(
     "‘" + book.title + "’을(를) ‘" + name + "’ 이름으로 대여 신청합니다. 진행할까요?",
-    function () { performRequest(book, name, salt, hash); }
+    function () { performRequest(book, name, salt, hash, contact); }
   );
 }
 
-function performRequest(book, name, salt, hash) {
+function performRequest(book, name, salt, hash, contact) {
   requesting = true;
   requestError = "";
   requestPwError = "";
+  requestContactError = "";
   storeGet(book.id).then(function (current) {
-    if (!current || current.status !== "대여 가능") {
+    if (!current || current.status !== "교환 가능") {
       throw new Error("taken");
     }
     return storeUpdate(book.id, {
       status: "신청 중",
       requester: name,
+      requesterContact: contact,
       requesterPwSalt: salt,
       requesterPwHash: hash
     });
@@ -1266,6 +1331,7 @@ function performRequest(book, name, salt, hash) {
     openFormId = null;
     draftName = "";
     draftRequestPw = "";
+    draftContact = "";
   }).catch(function (e) {
     requestError = (e && e.message === "taken")
       ? "이미 다른 사람이 신청한 책입니다."
@@ -1285,7 +1351,7 @@ function confirmReturn(book) {
   askConfirm(
     "‘" + book.title + "’의 반납을 완료 처리합니다. " +
       (book.requester ? "신청자 이름(" + book.requester + ")이 삭제되고 " : "") +
-      "‘대여 가능’ 상태로 돌아갑니다. 진행할까요?",
+      "‘교환 가능’ 상태로 돌아갑니다. 진행할까요?",
     function () { performReturn(book); }
   );
 }
@@ -1335,8 +1401,9 @@ function performReturn(book) {
       throw new Error("not-requested");
     }
     return storeUpdate(book.id, {
-      status: "대여 가능",
+      status: "교환 가능",
       requester: "",
+      requesterContact: "",
       requesterPwSalt: "",
       requesterPwHash: ""
     });
@@ -1456,7 +1523,7 @@ function registerBook() {
       title: title,
       author: author,
       owner: owner,
-      status: "대여 가능",
+      status: "교환 가능",
       createdAt: Date.now(),
       pwSalt: salt,
       pwHash: sha256Hex(salt + ":" + password)

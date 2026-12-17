@@ -235,6 +235,8 @@ button:disabled {
 .book-actions { margin-top: 10px; }
 .cover-finder { margin-bottom: 14px; }
 .cover-finder .secondary-button { margin-top: 0; }
+.cover-default { margin-top: 8px; }
+.cover-default .book-cover { flex: none; width: 72px; }
 .secondary-button {
   color: var(--accent);
   background: transparent;
@@ -428,7 +430,8 @@ button:disabled {
 </div>
 
 <script>
-const GOOGLE_BOOKS_API_KEY = "여기에_키_입력";
+// ▼ Google Books API 키는 여기 한 줄에만 입력하세요. (코드의 다른 곳에는 키를 쓰지 않습니다.)
+const GOOGLE_BOOKS_API_KEY = "여기에_API_키_입력";
 
 // ---------- 데이터 ----------
 // 샘플 책 (임의 값). 공유 저장소를 쓸 수 없는 환경에서는 이 데이터로 임시 모드가 시작된다.
@@ -622,37 +625,6 @@ function getVisibleBooks() {
 
 // ---------- 책 표지 ----------
 // 표지 주소는 책을 등록할 때 한 번만 가져와 coverUrl로 저장한다. 목록을 볼 때는 저장된 주소만 사용한다.
-function fetchCoverUrl(title, author) {
-  var controller = new AbortController();
-  var timer = setTimeout(function () { controller.abort(); }, 5000);
-
-  function search(query) {
-    var url = googleBooksUrl(query, 5);
-    return fetch(url, { signal: controller.signal }).then(function (res) {
-      if (!res.ok) { throw new Error("http " + res.status); }
-      return res.json();
-    }).then(function (data) {
-      var items = (data && data.items) || [];
-      for (var i = 0; i < items.length; i++) {
-        var links = items[i].volumeInfo && items[i].volumeInfo.imageLinks;
-        if (links && links.thumbnail) {
-          return links.thumbnail.replace(/^http:\/\//i, "https://");
-        }
-      }
-      return "";
-    });
-  }
-
-  return search("intitle:" + encodeURIComponent(title) + "+inauthor:" + encodeURIComponent(author))
-    .then(function (found) {
-      return found || search("intitle:" + encodeURIComponent(title));
-    })
-    .catch(function () { return ""; })
-    .then(function (found) {
-      clearTimeout(timer);
-      return found;
-    });
-}
 
 function coverHue(title) {
   var hash = 0;
@@ -697,55 +669,115 @@ var coverCandidates = [];
 var selectedCoverUrl = "";
 var coverMessage = "";
 var coverMessageIsError = false;
+var coverUseDefault = false;
+var DEFAULT_COVER_MESSAGE = "등록된 표지 이미지가 없어 기본 표지를 사용합니다";
 
-function googleBooksUrl(query, maxResults) {
+
+// ---------- Google Books 검색 (표지 찾기·자동 표지 공용) ----------
+function apiError(status, reason) {
+  var e = new Error("api");
+  e.status = status;
+  e.reason = reason || "";
+  return e;
+}
+
+function googleBooksUrl(query, maxResults, restrictLang) {
   var url = "https://www.googleapis.com/books/v1/volumes?q=" + query +
-            "&langRestrict=ko&maxResults=" + maxResults;
+            "&maxResults=" + maxResults;
+  if (restrictLang) { url += "&langRestrict=ko"; }
   if (/^[A-Za-z0-9_-]{20,}$/.test(GOOGLE_BOOKS_API_KEY)) {
     url += "&key=" + encodeURIComponent(GOOGLE_BOOKS_API_KEY);
   }
   return url;
 }
 
-// 서명·저자명(한쪽만 있어도 됨)으로 검색해 표지가 있는 후보를 최대 3개 돌려준다.
-function searchCoverCandidates(title, author) {
+// 검색 결과(items) 배열을 돌려준다. 통신은 됐지만 HTTP 오류(400, 403 등)이면 상태코드를 담은 오류를 던진다.
+function requestBooks(query, maxResults, restrictLang, signal) {
+  return fetch(googleBooksUrl(query, maxResults, restrictLang), { signal: signal }).then(function (res) {
+    if (!res.ok) {
+      return res.json().catch(function () { return null; }).then(function (body) {
+        var detail = body && body.error;
+        var reason = detail && detail.errors && detail.errors[0] && detail.errors[0].reason;
+        console.error("Google Books API 오류:", res.status, reason || "", (detail && detail.message) || "");
+        throw apiError(res.status, reason);
+      });
+    }
+    return res.json();
+  }).then(function (data) {
+    return (data && data.items) || [];
+  });
+}
+
+// items 전체를 처음부터 끝까지 훑어 imageLinks가 있는 항목을 limit개까지 모은다.
+function pickCovers(items, limit) {
+  var seen = {};
+  var found = [];
+  for (var i = 0; i < items.length && found.length < limit; i++) {
+    var info = (items[i] && items[i].volumeInfo) || {};
+    var links = info.imageLinks || {};
+    var raw = links.thumbnail || links.smallThumbnail;
+    if (!raw) { continue; }
+    var url = raw.replace(/^http:\/\//i, "https://");
+    if (seen[url]) { continue; }
+    seen[url] = true;
+    found.push({
+      url: url,
+      title: info.title || "",
+      authors: (info.authors || []).join(", "),
+      year: (info.publishedDate || "").slice(0, 4)
+    });
+  }
+  return found;
+}
+
+// 1차: intitle/inauthor 검색 → 결과가 없거나 표지가 하나도 없으면 2차: "서명 저자명" 일반 키워드 검색
+function lookupCovers(title, author, limit, maxResults, signal) {
   var parts = [];
   if (title) { parts.push("intitle:" + encodeURIComponent(title)); }
   if (author) { parts.push("inauthor:" + encodeURIComponent(author)); }
 
+  return requestBooks(parts.join("+"), maxResults, true, signal).then(function (items) {
+    var found = pickCovers(items, limit);
+    if (found.length > 0) { return found; }
+    var general = encodeURIComponent([title, author].filter(Boolean).join(" "));
+    return requestBooks(general, maxResults, false, signal).then(function (items2) {
+      return pickCovers(items2, limit);
+    });
+  });
+}
+
+// 책 등록 때 쓰는 자동 표지 찾기: 실패해도 조용히 빈 값을 돌려주고, 등록은 그대로 진행된다.
+function fetchCoverUrl(title, author) {
+  var controller = new AbortController();
+  var timer = setTimeout(function () { controller.abort(); }, 5000);
+  return lookupCovers(title, author, 1, 5, controller.signal)
+    .then(function (found) { return found.length > 0 ? found[0].url : ""; })
+    .catch(function () { return ""; })
+    .then(function (url) {
+      clearTimeout(timer);
+      return url;
+    });
+}
+
+// '표지 찾기' 버튼용: 후보를 최대 3개 돌려준다. 통신 오류는 그대로 던진다.
+function searchCoverCandidates(title, author) {
   var controller = new AbortController();
   var timer = setTimeout(function () { controller.abort(); }, 8000);
-  return fetch(googleBooksUrl(parts.join("+"), 10), { signal: controller.signal })
-    .then(function (res) {
-      if (!res.ok) { throw new Error("http " + res.status); }
-      return res.json();
-    })
-    .then(function (data) {
-      clearTimeout(timer);
-      var seen = {};
-      var found = [];
-      ((data && data.items) || []).forEach(function (item) {
-        if (found.length >= 3) { return; }
-        var info = item.volumeInfo || {};
-        var links = info.imageLinks || {};
-        var raw = links.thumbnail || links.smallThumbnail;
-        if (!raw) { return; }
-        var url = raw.replace(/^http:\/\//i, "https://");
-        if (seen[url]) { return; }
-        seen[url] = true;
-        found.push({
-          url: url,
-          title: info.title || "",
-          authors: (info.authors || []).join(", "),
-          year: (info.publishedDate || "").slice(0, 4)
-        });
-      });
-      return found;
-    })
-    .catch(function (e) {
-      clearTimeout(timer);
-      throw e;
-    });
+  return lookupCovers(title, author, 3, 10, controller.signal).then(function (found) {
+    clearTimeout(timer);
+    return found;
+  }, function (e) {
+    clearTimeout(timer);
+    throw e;
+  });
+}
+
+function describeCoverError(e) {
+  if (e && e.status) {
+    return "API 호출 오류 (" + e.status + (e.reason ? " · " + e.reason : "") + ")";
+  }
+  if (e && e.name === "AbortError") { return "API 호출 오류 (응답 시간 초과)"; }
+  return "API 호출 오류 (네트워크 연결 실패)";
 }
 
 function updateCoverFinderState() {
@@ -767,7 +799,20 @@ function renderCoverCandidates() {
     message.textContent = coverMessage;
     box.appendChild(message);
   }
-  if (coverCandidates.length === 0) { return; }
+  if (coverCandidates.length === 0) {
+    if (coverUseDefault) {
+      var typed = document.getElementById("book-title").value.trim() ||
+                  document.getElementById("book-author").value.trim();
+      var preview = document.createElement("div");
+      preview.className = "cover-default";
+      var previewCover = document.createElement("div");
+      previewCover.className = "book-cover";
+      previewCover.appendChild(buildFallbackCover(typed || "표지"));
+      preview.appendChild(previewCover);
+      box.appendChild(preview);
+    }
+    return;
+  }
 
   var list = document.createElement("div");
   list.className = "cover-list";
@@ -784,8 +829,9 @@ function renderCoverCandidates() {
       coverCandidates = coverCandidates.filter(function (c) { return c.url !== candidate.url; });
       if (selectedCoverUrl === candidate.url) { selectedCoverUrl = ""; }
       if (coverCandidates.length === 0) {
-        coverMessage = "표지 이미지를 찾지 못했습니다. 다른 검색어로 시도해 보세요.";
+        coverMessage = DEFAULT_COVER_MESSAGE;
         coverMessageIsError = false;
+        coverUseDefault = true;
       }
       renderCoverCandidates();
     });
@@ -832,18 +878,22 @@ function findCovers() {
   coverCandidates = [];
   selectedCoverUrl = "";
   coverMessage = "";
+  coverUseDefault = false;
   updateCoverFinderState();
   renderCoverCandidates();
 
   searchCoverCandidates(title, author).then(function (list) {
     coverCandidates = list;
-    coverMessage = list.length === 0
-      ? "표지 이미지를 찾지 못했습니다. 다른 검색어로 시도해 보세요."
-      : "";
+    if (list.length === 0) {
+      coverMessage = DEFAULT_COVER_MESSAGE;
+      coverUseDefault = true;
+    } else {
+      coverMessage = "";
+    }
     coverMessageIsError = false;
-  }).catch(function () {
+  }).catch(function (e) {
     coverCandidates = [];
-    coverMessage = "표지를 불러오지 못했습니다. 인터넷 연결을 확인하고 잠시 후 다시 시도해 주세요.";
+    coverMessage = describeCoverError(e);
     coverMessageIsError = true;
   }).then(function () {
     coverSearching = false;
@@ -857,6 +907,7 @@ function resetCoverFinder() {
   selectedCoverUrl = "";
   coverMessage = "";
   coverMessageIsError = false;
+  coverUseDefault = false;
   renderCoverCandidates();
   updateCoverFinderState();
 }

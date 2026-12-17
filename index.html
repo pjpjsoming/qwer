@@ -88,6 +88,67 @@ h1 {
   font-weight: normal;
   letter-spacing: -0.01em;
 }
+/* 이용 안내 토글 */
+.guide {
+  --guide-text: #4b5563;
+  --guide-strong: #111111;
+  margin: -8px 0 16px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .guide { --guide-text: #aab4c0; --guide-strong: #ffffff; }
+}
+:root[data-theme="dark"] .guide { --guide-text: #aab4c0; --guide-strong: #ffffff; }
+.guide-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  margin: 0;
+  padding: 10px 14px;
+  text-align: left;
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: var(--ink);
+  background: transparent;
+  border: 0;
+  border-radius: 8px;
+}
+.guide-arrow { flex-shrink: 0; }
+.guide-body {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 0.3s ease;
+}
+.guide.open .guide-body { grid-template-rows: 1fr; }
+.guide-inner {
+  min-height: 0;
+  overflow: hidden;
+  visibility: hidden;
+  transition: visibility 0s linear 0.3s;
+}
+.guide.open .guide-inner { visibility: visible; transition-delay: 0s; }
+.guide-content {
+  padding: 4px 14px 14px;
+  border-top: 1px solid var(--line);
+  font-size: 0.9rem;
+  line-height: 1.7;
+  color: var(--guide-text);
+}
+.guide-content p { margin: 12px 0 0; }
+.guide-content .guide-strong { color: var(--guide-strong); font-weight: 700; }
+.guide-brand {
+  font-family: 'HsSummerWaterLight', 'Neujoh', sans-serif;
+  font-stretch: 100%;
+  letter-spacing: normal;
+  font-size: 1.05em;
+}
+@media (prefers-reduced-motion: reduce) {
+  .guide-body, .guide-inner { transition: none; }
+}
 .notice {
   margin: -8px 0 16px;
   padding: 8px 12px;
@@ -189,7 +250,21 @@ button:disabled {
 /* 서명·저자·소유자·신청자 글자는 오버레이 아래(함께 어둡게), 버튼과 폼만 오버레이 위로 */
 .book.is-requested .book-actions button,
 .book.is-requested .book-actions .request-form { position: relative; z-index: 2; }
+/* 인증한 연락 수단은 오버레이 위에 밝게(어둡지 않게) 표시 */
+.book.is-requested .book-contact {
+  position: relative;
+  z-index: 2;
+  display: inline-block;
+  max-width: 100%;
+  margin-top: 6px;
+  padding: 4px 10px;
+  color: var(--ink);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
 .book.is-requested .return-button,
+.book.is-requested .contact-button,
 .book.is-requested .delete-button { background: var(--bg); }
 .book.is-requested .request-form {
   padding: 8px 10px;
@@ -330,6 +405,12 @@ button:disabled {
   background: transparent;
   border: 1px solid var(--accent);
 }
+.contact-button {
+  margin-left: 8px;
+  color: var(--accent);
+  background: transparent;
+  border: 1px solid var(--accent);
+}
 .delete-button {
   margin-left: 8px;
   color: var(--danger);
@@ -400,6 +481,34 @@ button:disabled {
 <body>
 <main class="page">
   <h1>책이음</h1>
+
+  <section class="guide" id="guide">
+    <button type="button" class="guide-toggle" id="guide-toggle" aria-expanded="false" aria-controls="guide-body">
+      <span id="guide-label">이용 안내 보기</span>
+      <span class="guide-arrow" id="guide-arrow" aria-hidden="true">▾</span>
+    </button>
+    <div class="guide-body" id="guide-body">
+      <div class="guide-inner">
+        <div class="guide-content">
+          <p><span class="guide-brand">책이음</span>은 전국의 독서인을 위한 교환 독서 웹페이지예요.</p>
+          <p>
+            <span class="guide-strong">실물 책을 가지고 있고, 함께 읽을 사람을 찾고 있다면!</span><br>
+            가지고 있는 도서의 서명과 저자명으로 자유롭게 등록할 수 있어요.<br>
+            누군가 대여 신청을 했다면, 도서 등록 시 설정한 비밀번호를 입력하고 신청자의 연락 수단을 확인해 자세한 약속을 잡아요.
+          </p>
+          <p>
+            <span class="guide-strong">실물 책은 없지만, 함께 책을 읽고 싶다면!</span><br>
+            등록되어 있는 도서 중 원하는 책을 골라 대여를 신청해요.<br>
+            이때 도서 소유자가 연락할 수 있도록 연락 수단을 함께 남겨 두어야 해요.<br>
+            단, 데이터가 공유 저장소에 저장되므로 민감한 개인정보는 입력하지 마세요.<br>
+            카카오톡 오픈채팅방을 만들어 링크를 붙여넣는 것을 가장 추천해요.
+          </p>
+          <p><span class="guide-strong">추가로, 도서 소유자와 신청자 모두 비밀번호를 잊지 않도록 주의해요.</span></p>
+          <p>이용 방법을 숙지했다면, 이제 전국의 독서인들과 교환 독서를 해 보아요!</p>
+        </div>
+      </div>
+    </div>
+  </section>
   <p class="notice" id="local-notice" hidden>임시 모드로 실행 중입니다. 변경한 내용은 이 화면에서만 보이고, 새로고침하면 처음 샘플 상태로 돌아갑니다.</p>
 
   <div class="layout">
@@ -462,11 +571,11 @@ const GOOGLE_BOOKS_API_KEY = "AIzaSyA_noXZpHsOg8lufC-Kf3soI37ec4Nvww8";
 // ---------- 데이터 ----------
 // 샘플 책 (임의 값). 공유 저장소를 쓸 수 없는 환경에서는 이 데이터로 임시 모드가 시작된다.
 var SAMPLE_BOOKS = [
-  { id: "sample1", title: "느린 오후의 독서", author: "김하늘", owner: "이서연", status: "대여 가능", createdAt: 3,
+  { id: "sample1", title: "느린 오후의 독서", author: "김하늘", owner: "이서연", status: "교환 가능", createdAt: 3,
     pwSalt: "smp1a", pwHash: "89a8fec42af27da384a54b9479db0d065e1a41cb05907a1cbeff90601cc71b6d" },
-  { id: "sample2", title: "도서관의 밤", author: "박민재", owner: "최지우", status: "대여 가능", createdAt: 2,
+  { id: "sample2", title: "도서관의 밤", author: "박민재", owner: "최지우", status: "교환 가능", createdAt: 2,
     pwSalt: "smp2b", pwHash: "0fe84c984ff876a7c1b173457f46cc6471dde8bdf16a8aff547391b6fa1ca5b8" },
-  { id: "sample3", title: "작은 책방 이야기", author: "정유나", owner: "한도윤", status: "대여 가능", createdAt: 1,
+  { id: "sample3", title: "작은 책방 이야기", author: "정유나", owner: "한도윤", status: "교환 가능", createdAt: 1,
     pwSalt: "smp3c", pwHash: "d6a7e282d4bce0cfd309c144e8fba117e6e32748ff7909bc0dd5fa8d58cd08a8" }
 ];
 
@@ -486,6 +595,11 @@ var draftRequestPw = "";
 var requestContactError = "";
 var draftContact = "";
 var CONTACT_MAX = 200;
+// 연락 수단 보기: 인증 상태는 이 페이지의 메모리에만 보관한다. (저장소에 쓰지 않으므로 다른 이용자에게는 보이지 않고 새로고침하면 다시 숨겨진다.)
+var revealedContactIds = {};
+var contactFormId = null;
+var contactDraft = "";
+var contactError = "";
 var returnFormId = null;
 var returnDraft = "";
 var requesting = false;
@@ -717,10 +831,9 @@ function googleBooksUrl(query, maxResults, restrictLang) {
   var url = "https://www.googleapis.com/books/v1/volumes?q=" + query +
             "&maxResults=" + maxResults;
   if (restrictLang) { url += "&langRestrict=ko"; }
-var apiKey = String(GOOGLE_BOOKS_API_KEY).trim();
-if (apiKey) {
-  url += "&key=" + encodeURIComponent(apiKey);
-}
+  if (/^[A-Za-z0-9_-]{20,}$/.test(GOOGLE_BOOKS_API_KEY)) {
+    url += "&key=" + encodeURIComponent(GOOGLE_BOOKS_API_KEY);
+  }
   return url;
 }
 
@@ -940,6 +1053,18 @@ function renderBooks() {
                 ? document.activeElement.id : "";
   list.innerHTML = "";
 
+  // 더 이상 '신청 중'이 아닌 책(반납·삭제된 책)의 인증 상태와 폼은 정리한다.
+  var requestedIds = {};
+  books.forEach(function (b) { if (b.status === "신청 중") { requestedIds[b.id] = true; } });
+  Object.keys(revealedContactIds).forEach(function (id) {
+    if (!requestedIds[id]) { delete revealedContactIds[id]; }
+  });
+  if (contactFormId && !requestedIds[contactFormId]) {
+    contactFormId = null;
+    contactDraft = "";
+    contactError = "";
+  }
+
   var visible = getVisibleBooks();
   visible.forEach(function (book) {
     var item = document.createElement("li");
@@ -971,25 +1096,12 @@ function renderBooks() {
       requester.textContent = "신청자 " + book.requester;
       body.appendChild(requester);
     }
-    if (book.status === "신청 중" && book.requesterContact) {
+    // 연락 수단은 소유자 비밀번호로 인증한 현재 브라우저에서만, 링크 변환 없이 일반 텍스트로 표시한다.
+    if (book.status === "신청 중" && isContactRevealed(book)) {
       var contactLine = document.createElement("p");
-      contactLine.className = "book-meta";
-      contactLine.appendChild(document.createTextNode("연락 수단 "));
-      var contactValue = String(book.requesterContact);
-      var isLink = false;
-      if (/^https?:\/\//i.test(contactValue)) {
-        try { new URL(contactValue); isLink = true; } catch (err) { isLink = false; }
-      }
-      if (isLink) {
-        var anchor = document.createElement("a");
-        anchor.href = contactValue;
-        anchor.target = "_blank";
-        anchor.rel = "noopener noreferrer";
-        anchor.textContent = contactValue;
-        contactLine.appendChild(anchor);
-      } else {
-        contactLine.appendChild(document.createTextNode(contactValue));
-      }
+      contactLine.className = "book-meta book-contact";
+      contactLine.textContent = "연락 수단: " +
+        (book.requesterContact ? String(book.requesterContact) : "(입력된 연락 수단이 없습니다)");
       body.appendChild(contactLine);
     }
     body.appendChild(buildActions(book));
@@ -1012,6 +1124,44 @@ function renderBooks() {
     empty.textContent = loaded ? "아직 등록된 책이 없습니다." : "책 목록을 불러오는 중입니다.";
   }
   empty.hidden = visible.length > 0;
+}
+
+// ---------- 연락 수단 보기 (소유자 비밀번호 확인) ----------
+function contactToken(book) {
+  return book.requesterPwSalt || "-";
+}
+
+function isContactRevealed(book) {
+  return revealedContactIds[book.id] === contactToken(book);
+}
+
+function closeContactForm() {
+  contactFormId = null;
+  contactDraft = "";
+  contactError = "";
+}
+
+function submitContactView(book) {
+  var typed = contactDraft;
+  if (!typed) {
+    contactError = "비밀번호를 입력해 주세요.";
+    renderBooks();
+    return;
+  }
+  if (!book.pwHash) {
+    contactError = "비밀번호가 설정되지 않은 책이라 확인할 수 없습니다.";
+    renderBooks();
+    return;
+  }
+  if (sha256Hex((book.pwSalt || "") + ":" + typed) !== book.pwHash) {
+    contactDraft = "";
+    contactError = "비밀번호가 일치하지 않습니다.";
+    renderBooks();
+    return;
+  }
+  revealedContactIds[book.id] = contactToken(book);
+  closeContactForm();
+  renderBooks();
 }
 
 // ---------- 대여 신청 / 반납 완료 버튼 ----------
@@ -1037,6 +1187,7 @@ function buildActions(book) {
       return;
     }
     returnFormId = (returnFormId === book.id) ? null : book.id;
+    closeContactForm();
     returnDraft = "";
     returnErrorId = null;
     returnError = "";
@@ -1060,6 +1211,7 @@ function buildActions(book) {
   deleteButton.disabled = deleting;
   deleteButton.addEventListener("click", function () {
     deleteFormId = (deleteFormId === book.id) ? null : book.id;
+    closeContactForm();
     deleteDraft = "";
     deleteErrorId = null;
     deleteError = "";
@@ -1075,6 +1227,77 @@ function buildActions(book) {
     if (foundInput) { foundInput.focus(); }
   });
   box.appendChild(deleteButton);
+
+  if (book.status === "신청 중" && !isContactRevealed(book)) {
+    var contactButton = document.createElement("button");
+    contactButton.type = "button";
+    contactButton.className = "request-button contact-button";
+    contactButton.textContent = "연락 수단 보기";
+    contactButton.addEventListener("click", function () {
+      var opening = contactFormId !== book.id;
+      closeContactForm();
+      contactFormId = opening ? book.id : null;
+      openFormId = null;
+      draftName = "";
+      requestError = "";
+      requestPwError = "";
+      draftRequestPw = "";
+      requestContactError = "";
+      draftContact = "";
+      returnFormId = null;
+      returnDraft = "";
+      deleteFormId = null;
+      deleteDraft = "";
+      renderBooks();
+      var foundContact = document.querySelector(".request-input");
+      if (foundContact) { foundContact.focus(); }
+    });
+    box.appendChild(contactButton);
+  }
+
+  if (contactFormId === book.id && book.status === "신청 중" && !isContactRevealed(book)) {
+    var contactForm = document.createElement("div");
+    contactForm.className = "request-form";
+
+    var contactPwLabel = document.createElement("label");
+    contactPwLabel.setAttribute("for", "contact-password");
+    contactPwLabel.textContent = "책 등록 시 설정한 비밀번호";
+
+    var contactPwInput = document.createElement("input");
+    contactPwInput.type = "password";
+    contactPwInput.id = "contact-password";
+    contactPwInput.className = "request-input";
+    contactPwInput.autocomplete = "off";
+    contactPwInput.value = contactDraft;
+    contactPwInput.addEventListener("input", function () { contactDraft = contactPwInput.value; });
+
+    var contactOk = document.createElement("button");
+    contactOk.type = "button";
+    contactOk.textContent = "확인";
+    contactOk.addEventListener("click", function () { submitContactView(book); });
+
+    var contactCancel = document.createElement("button");
+    contactCancel.type = "button";
+    contactCancel.className = "confirm-cancel";
+    contactCancel.textContent = "취소";
+    contactCancel.addEventListener("click", function () {
+      closeContactForm();
+      renderBooks();
+    });
+
+    contactForm.appendChild(contactPwLabel);
+    contactForm.appendChild(contactPwInput);
+    contactForm.appendChild(contactOk);
+    contactForm.appendChild(contactCancel);
+    if (contactError) {
+      var contactErrorEl = document.createElement("p");
+      contactErrorEl.className = "error";
+      contactErrorEl.setAttribute("role", "alert");
+      contactErrorEl.textContent = contactError;
+      contactForm.appendChild(contactErrorEl);
+    }
+    box.appendChild(contactForm);
+  }
 
   if (returnErrorId === book.id && returnError) {
     var returnMessage = document.createElement("p");
@@ -1148,7 +1371,7 @@ function buildActions(book) {
     box.appendChild(returnForm);
   }
 
-  if (book.status !== "대여 가능") {
+  if (book.status !== "교환 가능") {
     button.disabled = true;
     var note = document.createElement("p");
     note.className = "book-meta";
@@ -1159,6 +1382,7 @@ function buildActions(book) {
 
   button.addEventListener("click", function () {
     openFormId = (openFormId === book.id) ? null : book.id;
+    closeContactForm();
     draftName = "";
     requestError = "";
     requestPwError = "";
@@ -1317,7 +1541,7 @@ function performRequest(book, name, salt, hash, contact) {
   requestPwError = "";
   requestContactError = "";
   storeGet(book.id).then(function (current) {
-    if (!current || current.status !== "대여 가능") {
+    if (!current || current.status !== "교환 가능") {
       throw new Error("taken");
     }
     return storeUpdate(book.id, {
@@ -1351,7 +1575,7 @@ function confirmReturn(book) {
   askConfirm(
     "‘" + book.title + "’의 반납을 완료 처리합니다. " +
       (book.requester ? "신청자 이름(" + book.requester + ")이 삭제되고 " : "") +
-      "‘대여 가능’ 상태로 돌아갑니다. 진행할까요?",
+      "‘교환 가능’ 상태로 돌아갑니다. 진행할까요?",
     function () { performReturn(book); }
   );
 }
@@ -1401,7 +1625,7 @@ function performReturn(book) {
       throw new Error("not-requested");
     }
     return storeUpdate(book.id, {
-      status: "대여 가능",
+      status: "교환 가능",
       requester: "",
       requesterContact: "",
       requesterPwSalt: "",
@@ -1523,7 +1747,7 @@ function registerBook() {
       title: title,
       author: author,
       owner: owner,
-      status: "대여 가능",
+      status: "교환 가능",
       createdAt: Date.now(),
       pwSalt: salt,
       pwHash: sha256Hex(salt + ":" + password)
@@ -1633,6 +1857,14 @@ function connectDb() {
   });
 }
 
+document.getElementById("guide-toggle").addEventListener("click", function () {
+  var guide = document.getElementById("guide");
+  var open = !guide.classList.contains("open");
+  guide.classList.toggle("open", open);
+  this.setAttribute("aria-expanded", open ? "true" : "false");
+  document.getElementById("guide-label").textContent = open ? "이용 안내 접기" : "이용 안내 보기";
+  document.getElementById("guide-arrow").textContent = open ? "▴" : "▾";
+});
 document.getElementById("register-button").addEventListener("click", registerBook);
 document.getElementById("cover-find-button").addEventListener("click", findCovers);
 document.getElementById("book-title").addEventListener("input", updateCoverFinderState);
